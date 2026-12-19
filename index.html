@@ -10,6 +10,10 @@
     <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
     <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
     <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Firebase Compat SDKs for Global Real-Time Sync -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
     <style>
       /* Smooth scrollbars */
       ::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -176,6 +180,16 @@
         const [localMediaCache, setLocalMediaCache] = useState({});
         const [lightboxImage, setLightboxImage] = useState(null);
 
+        // Global Cloud Sync State (Firebase)
+        const [cloudStatus, setCloudStatus] = useState('local'); // 'local' | 'connecting' | 'live' | 'error'
+        const [showCloudModal, setShowCloudModal] = useState(false);
+        const [cloudConfigText, setCloudConfigText] = useState(() => {
+          try { return localStorage.getItem('pulseroom_firebase_config') || ''; }
+          catch (e) { return ''; }
+        });
+        const [dbRef, setDbRef] = useState(null);
+        const [cloudErrorMsg, setCloudErrorMsg] = useState('');
+
         // Call State
         const [callState, setCallState] = useState('idle');
         const [callMinimized, setCallMinimized] = useState(false);
@@ -199,6 +213,67 @@
           setToast(message);
           setTimeout(() => setToast(null), 3000);
         };
+
+        // Initialize Global Firebase Sync when config is provided
+        useEffect(() => {
+          const raw = (cloudConfigText || '').trim();
+          if (!raw || typeof window.firebase === 'undefined') {
+            setCloudStatus('local');
+            setDbRef(null);
+            return;
+          }
+          try {
+            const jsonMatch = raw.match(/\{[\s\S]*\}/);
+            const cfgStr = jsonMatch ? jsonMatch[0] : raw;
+            // Allow standard JS object literal or strict JSON
+            const cfg = Function('"use strict";return (' + cfgStr + ')')();
+            if (!cfg.apiKey || !cfg.projectId) {
+              setCloudStatus('local');
+              return;
+            }
+            setCloudStatus('connecting');
+            const app = window.firebase.apps.length
+              ? window.firebase.app()
+              : window.firebase.initializeApp(cfg);
+            const db = window.firebase.firestore(app);
+            const auth = window.firebase.auth(app);
+            auth.signInAnonymously().catch((err) => {
+              console.warn('Anon auth warning:', err);
+            });
+            setDbRef(db);
+            setCloudErrorMsg('');
+            setCloudStatus('live');
+          } catch (e) {
+            console.warn('Cloud config parse error:', e);
+            setCloudErrorMsg('Invalid Firebase config format. Paste the {...} object.');
+            setCloudStatus('error');
+          }
+        }, [cloudConfigText]);
+
+        // Listen to Global Cloud Messages for Active Room
+        useEffect(() => {
+          if (!dbRef) return;
+          const unsub = dbRef
+            .collection('pulseroom_rooms')
+            .doc(activeRoomId)
+            .collection('messages')
+            .orderBy('createdAt', 'asc')
+            .onSnapshot(
+              (snap) => {
+                const cloudMsgs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+                setMessages(cloudMsgs);
+                try {
+                  localStorage.setItem(`pulseroom_msgs_${activeRoomId}`, JSON.stringify(cloudMsgs));
+                } catch (e) {}
+                setCloudStatus('live');
+              },
+              (err) => {
+                console.warn('Firestore snapshot error:', err);
+                setCloudStatus('error');
+              }
+            );
+          return () => unsub();
+        }, [dbRef, activeRoomId]);
 
         // Sync rooms & messages across multiple tabs on the same device
         useEffect(() => {
@@ -269,6 +344,25 @@
             return updated;
           });
           channelRef.current?.postMessage({ type: 'NEW_MESSAGE', payload: msg });
+          if (dbRef) {
+            const { id, ...cleanMsg } = msg;
+            dbRef
+              .collection('pulseroom_rooms')
+              .doc(activeRoomId)
+              .collection('messages')
+              .doc(id)
+              .set(cleanMsg)
+              .catch((e) => console.warn('Cloud save error:', e));
+          }
+        };
+
+        const handleSaveCloudConfig = (e) => {
+          e.preventDefault();
+          try {
+            localStorage.setItem('pulseroom_firebase_config', cloudConfigText.trim());
+          } catch (err) {}
+          setShowCloudModal(false);
+          showToast('Cloud config updated!');
         };
 
         const activeRoom = useMemo(
@@ -592,9 +686,30 @@
                       <button onClick={() => { navigator.clipboard?.writeText(activeRoomId); showToast('Room ID copied!'); }} className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono ${bgSubtle} ${textMuted} hover:text-indigo-400`}>
                         {activeRoomId} <Icons.Copy className="w-3 h-3" />
                       </button>
-                      <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-emerald-500/10 text-emerald-400 border-emerald-500/25">
-                        <Icons.Cloud className="w-3 h-3" /> Saved Locally
-                      </span>
+                      <button
+                        onClick={() => setShowCloudModal(true)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border transition ${
+                          cloudStatus === 'live'
+                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                            : cloudStatus === 'connecting'
+                            ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                            : cloudStatus === 'error'
+                            ? 'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                            : 'bg-slate-500/15 text-slate-300 border-slate-500/30 hover:border-indigo-400'
+                        }`}
+                        title="Configure global cloud sync"
+                      >
+                        <Icons.Cloud className="w-3 h-3" />
+                        <span>
+                          {cloudStatus === 'live'
+                            ? 'Global Live'
+                            : cloudStatus === 'connecting'
+                            ? 'Connecting...'
+                            : cloudStatus === 'error'
+                            ? 'Sync Error'
+                            : 'Connect Global'}
+                        </span>
+                      </button>
                     </div>
                     <p className={`text-xs truncate ${textMuted}`}>{activeRoom.description}</p>
                   </div>
@@ -841,6 +956,54 @@
                 <div className="max-w-4xl max-h-[85vh] flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
                   <img src={lightboxImage.url} alt={lightboxImage.name} className="max-h-[80vh] w-auto rounded-xl shadow-2xl" />
                   {lightboxImage.name && <p className="text-xs text-slate-300">{lightboxImage.name}</p>}
+                </div>
+              </div>
+            )}
+
+            {/* Global Cloud Sync Modal */}
+            {showCloudModal && (
+              <div className="fixed inset-0 z-[85] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${bgPanel}`}>
+                  <div className="flex items-center justify-between mb-3">
+                    <h3 className="text-lg font-bold">Connect Global Cloud</h3>
+                    <button onClick={() => setShowCloudModal(false)} className="p-1.5 rounded-lg hover:bg-slate-800/50">
+                      <Icons.X className="w-5 h-5" />
+                    </button>
+                  </div>
+                  <p className={`text-xs mb-3 leading-relaxed ${textMuted}`}>
+                    Paste your free <strong>Firebase Web config</strong> object from <code>console.firebase.google.com</code> (enable Firestore Database in test mode + Anonymous Auth) so anyone in the world can join the same room.
+                  </p>
+                  <form onSubmit={handleSaveCloudConfig} className="space-y-3">
+                    <textarea
+                      rows={6}
+                      placeholder={'{\n  apiKey: "...",\n  authDomain: "...",\n  projectId: "...",\n  appId: "..."\n}'}
+                      value={cloudConfigText}
+                      onChange={(e) => setCloudConfigText(e.target.value)}
+                      className={`w-full px-3 py-2.5 rounded-xl border text-xs font-mono outline-none focus:ring-2 focus:ring-indigo-500 ${darkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`}
+                    />
+                    {cloudErrorMsg && (
+                      <p className="text-xs text-rose-400">{cloudErrorMsg}</p>
+                    )}
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCloudConfigText('');
+                          try { localStorage.removeItem('pulseroom_firebase_config'); } catch (e) {}
+                          setShowCloudModal(false);
+                        }}
+                        className={`px-4 py-2.5 rounded-xl text-xs font-semibold ${bgSubtle}`}
+                      >
+                        Disconnect
+                      </button>
+                      <button
+                        type="submit"
+                        className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold"
+                      >
+                        Save & Connect Live
+                      </button>
+                    </div>
+                  </form>
                 </div>
               </div>
             )}
