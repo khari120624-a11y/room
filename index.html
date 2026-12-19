@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PulseRoom - Text, Media, Voice & Video Rooms</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React 18 & Babel Standalone -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+      /* Smooth scrollbars */
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+      ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.55); }
+    </style>
+  </head>
+  <body class="bg-slate-950 text-slate-100">
+    <div id="root"></div>
+
+    <script type="text/babel">
+      const { useState, useEffect, useRef, useMemo } = React;
+
+      // ============================================================================
+      // INLINE SVG ICONS (Zero external icon library dependencies)
+      // ============================================================================
+      const Icon = ({ path, className = "w-5 h-5" }) => (
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          {path}
+        </svg>
+      );
+
+      const Icons = {
+        MessageSquare: (p) => <Icon {...p} path={<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />} />,
+        Phone: (p) => <Icon {...p} path={<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />} />,
+        PhoneOff: (p) => <Icon {...p} path={<><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91" /><line x1="22" y1="2" x2="2" y2="22" /></>} />,
+        Video: (p) => <Icon {...p} path={<><path d="m22 8-6 4 6 4V8Z" /><rect width="14" height="12" x="2" y="6" rx="2" ry="2" /></>} />,
+        VideoOff: (p) => <Icon {...p} path={<><path d="M10.66 6H14a2 2 0 0 1 2 2v2.34l1 1L22 8v8" /><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2l10 10Z" /><line x1="2" y1="2" x2="22" y2="22" /></>} />,
+        Mic: (p) => <Icon {...p} path={<><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" x2="12" y1="19" y2="22" /></>} />,
+        MicOff: (p) => <Icon {...p} path={<><line x1="2" x2="22" y1="2" y2="22" /><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2" /><path d="M5 10v2a7 7 0 0 0 12 5" /><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" /><path d="M9 9v3a3 3 0 0 0 5.12 2.12" /><line x1="12" x2="12" y1="19" y2="22" /></>} />,
+        Volume2: (p) => <Icon {...p} path={<><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><path d="M15.54 8.46a5 5 0 0 1 0 7.07" /><path d="M19.07 4.93a10 10 0 0 1 0 14.14" /></>} />,
+        VolumeX: (p) => <Icon {...p} path={<><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" /><line x1="22" x2="16" y1="9" y2="15" /><line x1="16" x2="22" y1="9" y2="15" /></>} />,
+        Monitor: (p) => <Icon {...p} path={<><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></>} />,
+        Minimize2: (p) => <Icon {...p} path={<><polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" /><line x1="14" x2="21" y1="10" y2="3" /><line x1="3" x2="10" y1="21" y2="14" /></>} />,
+        Maximize2: (p) => <Icon {...p} path={<><polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" /><line x1="21" x2="14" y1="3" y2="10" /><line x1="3" x2="10" y1="21" y2="14" /></>} />,
+        Image: (p) => <Icon {...p} path={<><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></>} />,
+        Film: (p) => <Icon {...p} path={<><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4" /></>} />,
+        Smile: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="10" /><path d="M8 14s1.5 2 4 2 4-2 4-2" /><line x1="9" x2="9.01" y1="9" y2="9" /><line x1="15" x2="15.01" y1="9" y2="9" /></>} />,
+        Send: (p) => <Icon {...p} path={<><line x1="22" x2="11" y1="2" y2="13" /><polygon points="22 2 15 22 11 13 2 9 22 2" /></>} />,
+        Plus: (p) => <Icon {...p} path={<><path d="M5 12h14" /><path d="M12 5v14" /></>} />,
+        Users: (p) => <Icon {...p} path={<><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></>} />,
+        Hash: (p) => <Icon {...p} path={<><line x1="4" x2="20" y1="9" y2="9" /><line x1="4" x2="20" y1="15" y2="15" /><line x1="10" x2="8" y1="3" y2="21" /><line x1="16" x2="14" y1="3" y2="21" /></>} />,
+        Sun: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2M20 12h2m-14.07 5.66-1.41 1.41m14.14-14.14-1.41 1.41" /></>} />,
+        Moon: (p) => <Icon {...p} path={<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />} />,
+        X: (p) => <Icon {...p} path={<><path d="M18 6 6 18" /><path d="m6 6 12 12" /></>} />,
+        Menu: (p) => <Icon {...p} path={<><line x1="4" x2="20" y1="12" y2="12" /><line x1="4" x2="20" y1="6" y2="6" /><line x1="4" x2="20" y1="18" y2="18" /></>} />,
+        Check: (p) => <Icon {...p} path={<path d="M20 6 9 17l-5-5" />} />,
+        Copy: (p) => <Icon {...p} path={<><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></>} />,
+        Radio: (p) => <Icon {...p} path={<><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" /><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" /><circle cx="12" cy="12" r="2" /><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" /><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" /></>} />,
+        LogOut: (p) => <Icon {...p} path={<><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" x2="9" y1="12" y2="12" /></>} />,
+        Search: (p) => <Icon {...p} path={<><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></>} />,
+        Cloud: (p) => <Icon {...p} path={<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />} />,
+        AlertCircle: (p) => <Icon {...p} path={<><circle cx="12" cy="12" r="10" /><line x1="12" x2="12" y1="8" y2="12" /><line x1="12" x2="12.01" y1="16" y2="16" /></>} />,
+      };
+
+      // ============================================================================
+      // CONSTANTS & HELPERS
+      // ============================================================================
+      const AVATAR_COLORS = [
+        'bg-indigo-500', 'bg-emerald-500', 'bg-violet-500', 'bg-rose-500',
+        'bg-amber-500', 'bg-cyan-500', 'bg-fuchsia-500', 'bg-teal-500',
+      ];
+
+      const QUICK_EMOJIS = [
+        '😀', '😂', '😍', '🔥', '👍', '🎉', '❤️', '🙌',
+        '😎', '🤔', '🥳', '✨', '💯', '🚀', '👋', '🤝',
+        '😅', '🤩', '💬', '🎧', '📹', '📸', '⭐', '🙏',
+      ];
+
+      const DEFAULT_ROOMS = [
+        { id: 'general-lounge', name: 'General Lounge', description: 'Open hangout for text, voice & video' },
+        { id: 'design-studio', name: 'Design Studio', description: 'Share mockups, videos & creative feedback' },
+        { id: 'gaming-squad', name: 'Gaming Squad', description: 'Quick voice drops and clip sharing' },
+      ];
+
+      const getInitials = (name) => {
+        if (!name) return 'U';
+        const parts = name.trim().split(/\s+/);
+        return parts.length === 1 ? parts[0].slice(0, 2).toUpperCase() : (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+      };
+
+      const formatTime = (ts) => ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+      const formatDuration = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+      const compressImageToDataUrl = (file, maxWidth = 900, quality = 0.72) => {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Failed to read image'));
+          reader.onload = (e) => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Failed to load image'));
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              let { width, height } = img;
+              if (width > maxWidth) {
+                height = Math.round((height * maxWidth) / width);
+                width = maxWidth;
+              }
+              canvas.width = width;
+              canvas.height = height;
+              canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      };
+
+      // ============================================================================
+      // MAIN APP COMPONENT
+      // ============================================================================
+      function App() {
+        const [profile, setProfile] = useState(() => {
+          try {
+            const saved = localStorage.getItem('pulseroom_profile');
+            if (saved) return JSON.parse(saved);
+          } catch (e) {}
+          return { name: '', color: AVATAR_COLORS[0], joined: false };
+        });
+
+        const [darkMode, setDarkMode] = useState(() => {
+          try {
+            const saved = localStorage.getItem('pulseroom_theme');
+            if (saved !== null) return saved === 'dark';
+          } catch (e) {}
+          return true;
+        });
+
+        const [rooms, setRooms] = useState(() => {
+          try {
+            const saved = localStorage.getItem('pulseroom_rooms_backup');
+            if (saved) return JSON.parse(saved);
+          } catch (e) {}
+          return DEFAULT_ROOMS;
+        });
+
+        const [activeRoomId, setActiveRoomId] = useState(() => {
+          try { return localStorage.getItem('pulseroom_last_room') || 'general-lounge'; }
+          catch (e) { return 'general-lounge'; }
+        });
+
+        const [messages, setMessages] = useState(() => {
+          try {
+            const r = localStorage.getItem('pulseroom_last_room') || 'general-lounge';
+            const m = localStorage.getItem(`pulseroom_msgs_${r}`);
+            return m ? JSON.parse(m) : [];
+          } catch (e) { return []; }
+        });
+
+        const [sidebarOpen, setSidebarOpen] = useState(false);
+        const [toast, setToast] = useState(null);
+        const [showSearch, setShowSearch] = useState(false);
+        const [searchQuery, setSearchQuery] = useState('');
+        const [showRoomModal, setShowRoomModal] = useState(false);
+        const [newRoomName, setNewRoomName] = useState('');
+        const [newRoomDesc, setNewRoomDesc] = useState('');
+        const [joinRoomCode, setJoinRoomCode] = useState('');
+
+        const [textInput, setTextInput] = useState('');
+        const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+        const [attachment, setAttachment] = useState(null);
+        const [localMediaCache, setLocalMediaCache] = useState({});
+        const [lightboxImage, setLightboxImage] = useState(null);
+
+        // Call State
+        const [callState, setCallState] = useState('idle');
+        const [callMinimized, setCallMinimized] = useState(false);
+        const [callSeconds, setCallSeconds] = useState(0);
+        const [micMuted, setMicMuted] = useState(false);
+        const [speakerMuted, setSpeakerMuted] = useState(false);
+        const [cameraOff, setCameraOff] = useState(false);
+        const [screenSharing, setScreenSharing] = useState(false);
+        const [mediaError, setMediaError] = useState('');
+        const [localStream, setLocalStream] = useState(null);
+        const [screenStream, setScreenStream] = useState(null);
+
+        const messagesEndRef = useRef(null);
+        const imageInputRef = useRef(null);
+        const videoInputRef = useRef(null);
+        const localVideoRef = useRef(null);
+        const screenVideoRef = useRef(null);
+        const channelRef = useRef(null);
+
+        const showToast = (message) => {
+          setToast(message);
+          setTimeout(() => setToast(null), 3000);
+        };
+
+        // Sync rooms & messages across multiple tabs on the same device
+        useEffect(() => {
+          if (typeof BroadcastChannel === 'undefined') return;
+          const ch = new BroadcastChannel('pulseroom_live_sync');
+          channelRef.current = ch;
+          ch.onmessage = (event) => {
+            const { type, payload } = event.data || {};
+            if (type === 'NEW_MESSAGE' && payload.roomId === activeRoomId) {
+              setMessages((prev) => {
+                if (prev.some((m) => m.id === payload.id)) return prev;
+                const updated = [...prev, { ...payload, isMe: false }];
+                try { localStorage.setItem(`pulseroom_msgs_${activeRoomId}`, JSON.stringify(updated)); } catch (e) {}
+                return updated;
+              });
+            } else if (type === 'NEW_ROOM') {
+              setRooms((prev) => prev.some((r) => r.id === payload.id) ? prev : [...prev, payload]);
+            }
+          };
+          return () => ch.close();
+        }, [activeRoomId]);
+
+        // Persist profile, theme, room & messages to localStorage
+        useEffect(() => {
+          try { localStorage.setItem('pulseroom_profile', JSON.stringify(profile)); } catch (e) {}
+        }, [profile]);
+
+        useEffect(() => {
+          try { localStorage.setItem('pulseroom_theme', darkMode ? 'dark' : 'light'); } catch (e) {}
+        }, [darkMode]);
+
+        useEffect(() => {
+          try { localStorage.setItem('pulseroom_rooms_backup', JSON.stringify(rooms)); } catch (e) {}
+        }, [rooms]);
+
+        useEffect(() => {
+          try {
+            localStorage.setItem('pulseroom_last_room', activeRoomId);
+            const saved = localStorage.getItem(`pulseroom_msgs_${activeRoomId}`);
+            setMessages(saved ? JSON.parse(saved) : []);
+          } catch (e) {}
+          setSearchQuery('');
+        }, [activeRoomId]);
+
+        useEffect(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }, [messages]);
+
+        // Call timer
+        useEffect(() => {
+          if (callState === 'idle') { setCallSeconds(0); return; }
+          const t = setInterval(() => setCallSeconds((s) => s + 1), 1000);
+          return () => clearInterval(t);
+        }, [callState]);
+
+        useEffect(() => {
+          if (localVideoRef.current && localStream) localVideoRef.current.srcObject = localStream;
+        }, [localStream, callState, callMinimized, cameraOff]);
+
+        useEffect(() => {
+          if (screenVideoRef.current && screenStream) screenVideoRef.current.srcObject = screenStream;
+        }, [screenStream, screenSharing, callMinimized]);
+
+        const saveMessage = (msg) => {
+          setMessages((prev) => {
+            const updated = [...prev, msg];
+            try { localStorage.setItem(`pulseroom_msgs_${activeRoomId}`, JSON.stringify(updated)); } catch (e) {}
+            return updated;
+          });
+          channelRef.current?.postMessage({ type: 'NEW_MESSAGE', payload: msg });
+        };
+
+        const activeRoom = useMemo(
+          () => rooms.find((r) => r.id === activeRoomId) || { id: activeRoomId, name: activeRoomId, description: 'Communication room' },
+          [rooms, activeRoomId]
+        );
+
+        const displayedMessages = useMemo(() => {
+          const q = searchQuery.trim().toLowerCase();
+          if (!q) return messages;
+          return messages.filter((m) =>
+            (m.text && m.text.toLowerCase().includes(q)) ||
+            (m.senderName && m.senderName.toLowerCase().includes(q)) ||
+            (m.mediaName && m.mediaName.toLowerCase().includes(q))
+          );
+        }, [messages, searchQuery]);
+
+        // Handlers
+        const handleCreateRoom = (e) => {
+          e.preventDefault();
+          if (!newRoomName.trim()) return;
+          const slug = newRoomName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `room-${Date.now()}`;
+          if (!rooms.some((r) => r.id === slug)) {
+            setRooms((prev) => [...prev, { id: slug, name: newRoomName.trim(), description: newRoomDesc.trim() || 'Custom communication room' }]);
+          }
+          setActiveRoomId(slug);
+          setNewRoomName('');
+          setNewRoomDesc('');
+          setShowRoomModal(false);
+          setSidebarOpen(false);
+          showToast(`Joined "${newRoomName.trim()}"`);
+        };
+
+        const handleJoinByCode = (e) => {
+          e.preventDefault();
+          const code = joinRoomCode.trim().toLowerCase().replace(/\s+/g, '-');
+          if (!code) return;
+          if (!rooms.some((r) => r.id === code)) {
+            setRooms((prev) => [...prev, { id: code, name: joinRoomCode.trim(), description: 'Joined via Room ID' }]);
+          }
+          setActiveRoomId(code);
+          setJoinRoomCode('');
+          setShowRoomModal(false);
+          setSidebarOpen(false);
+          showToast(`Switched to #${code}`);
+        };
+
+        const handleFileSelect = async (e, type) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          e.target.value = '';
+          if (type === 'image') {
+            try {
+              const previewUrl = URL.createObjectURL(file);
+              const dataUrl = await compressImageToDataUrl(file);
+              setAttachment({ type: 'image', name: file.name, size: file.size, previewUrl, dataUrl });
+            } catch (err) {
+              showToast('Failed to process image');
+            }
+          } else {
+            const previewUrl = URL.createObjectURL(file);
+            const localKey = `vid_${Date.now()}`;
+            setLocalMediaCache((prev) => ({ ...prev, [localKey]: previewUrl }));
+            setAttachment({ type: 'video', name: file.name, size: file.size, previewUrl, localKey });
+            showToast('Video attached! Ready to play inline.');
+          }
+        };
+
+        const handleSendMessage = (e) => {
+          e.preventDefault();
+          const trimmed = textInput.trim();
+          if (!trimmed && !attachment) return;
+          const payload = {
+            id: `msg_${Date.now()}`,
+            roomId: activeRoomId,
+            type: 'user',
+            senderName: profile.name,
+            senderColor: profile.color,
+            isMe: true,
+            text: trimmed,
+            createdAt: Date.now(),
+          };
+          if (attachment) {
+            payload.mediaType = attachment.type;
+            payload.mediaName = attachment.name;
+            if (attachment.type === 'image') payload.mediaUrl = attachment.dataUrl;
+            if (attachment.type === 'video') payload.mediaLocalKey = attachment.localKey;
+          }
+          saveMessage(payload);
+          setTextInput('');
+          setAttachment(null);
+          setShowEmojiPicker(false);
+        };
+
+        const startVoiceCall = async () => {
+          setMediaError('');
+          setCallState('voice');
+          setCallMinimized(false);
+          setMicMuted(false);
+          saveMessage({ id: `sys_${Date.now()}`, type: 'system', text: `${profile.name} started a voice call`, createdAt: Date.now() });
+          try {
+            if (navigator.mediaDevices?.getUserMedia) {
+              const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+              setLocalStream(stream);
+            }
+          } catch (err) {
+            setMediaError('Microphone unavailable — running in simulated voice mode.');
+          }
+        };
+
+        const startVideoCall = async () => {
+          setMediaError('');
+          setCallState('video');
+          setCallMinimized(false);
+          setMicMuted(false);
+          setCameraOff(false);
+          setScreenSharing(false);
+          saveMessage({ id: `sys_${Date.now()}`, type: 'system', text: `${profile.name} started a video call`, createdAt: Date.now() });
+          try {
+            if (navigator.mediaDevices?.getUserMedia) {
+              const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+              setLocalStream(stream);
+            } else {
+              setMediaError('Camera API unavailable — showing simulated video feed.');
+            }
+          } catch (err) {
+            setMediaError('Camera/Mic permission denied — showing simulated video feed.');
+          }
+        };
+
+        const endCall = () => {
+          if (localStream) { localStream.getTracks().forEach((t) => t.stop()); setLocalStream(null); }
+          if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); setScreenStream(null); }
+          saveMessage({
+            id: `sys_${Date.now()}`,
+            type: 'system',
+            text: `${profile.name} ended the ${callState} call (${formatDuration(callSeconds)})`,
+            createdAt: Date.now(),
+          });
+          setCallState('idle');
+          setCallMinimized(false);
+          setScreenSharing(false);
+          setMediaError('');
+        };
+
+        const toggleMic = () => {
+          const next = !micMuted;
+          setMicMuted(next);
+          if (localStream) localStream.getAudioTracks().forEach((t) => (t.enabled = !next));
+        };
+
+        const toggleCamera = () => {
+          const next = !cameraOff;
+          setCameraOff(next);
+          if (localStream) localStream.getVideoTracks().forEach((t) => (t.enabled = !next));
+        };
+
+        const toggleScreenShare = async () => {
+          if (screenSharing) {
+            if (screenStream) { screenStream.getTracks().forEach((t) => t.stop()); setScreenStream(null); }
+            setScreenSharing(false);
+            return;
+          }
+          try {
+            if (navigator.mediaDevices?.getDisplayMedia) {
+              const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+              stream.getVideoTracks()[0].onended = () => { setScreenSharing(false); setScreenStream(null); };
+              setScreenStream(stream);
+              setScreenSharing(true);
+            }
+          } catch (err) {
+            showToast('Screen share cancelled.');
+          }
+        };
+
+        const bgMain = darkMode ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900';
+        const bgPanel = darkMode ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200';
+        const bgSubtle = darkMode ? 'bg-slate-800/70' : 'bg-slate-100';
+        const textMuted = darkMode ? 'text-slate-400' : 'text-slate-500';
+        const borderSubtle = darkMode ? 'border-slate-800' : 'border-slate-200';
+
+        // Onboarding
+        if (!profile.joined) {
+          return (
+            <div className={`min-h-screen flex items-center justify-center p-4 ${bgMain}`}>
+              <div className={`w-full max-w-md rounded-2xl border p-6 sm:p-8 shadow-2xl ${bgPanel}`}>
+                <div className="flex items-center justify-between mb-6">
+                  <div className="flex items-center gap-3">
+                    <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center text-white shadow-lg">
+                      <Icons.MessageSquare className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h1 className="text-xl font-bold">PulseRoom</h1>
+                      <p className={`text-xs ${textMuted}`}>Text, Media, Voice & Video Rooms</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setDarkMode(!darkMode)} className={`p-2.5 rounded-xl border ${borderSubtle} ${bgSubtle}`}>
+                    {darkMode ? <Icons.Sun className="w-4 h-4 text-amber-400" /> : <Icons.Moon className="w-4 h-4 text-indigo-600" />}
+                  </button>
+                </div>
+
+                <form onSubmit={(e) => { e.preventDefault(); if (profile.name.trim()) setProfile((p) => ({ ...p, name: p.name.trim(), joined: true })); }} className="space-y-5">
+                  <div className="flex flex-col items-center py-2">
+                    <div className={`w-20 h-20 rounded-full flex items-center justify-center text-2xl font-bold text-white shadow-xl ring-4 ${profile.color} ${darkMode ? 'ring-slate-800' : 'ring-slate-200'}`}>
+                      {getInitials(profile.name || 'You')}
+                    </div>
+                    <p className={`text-xs mt-2 ${textMuted}`}>Choose your avatar color</p>
+                    <div className="flex flex-wrap justify-center gap-2 mt-2.5">
+                      {AVATAR_COLORS.map((c) => (
+                        <button key={c} type="button" onClick={() => setProfile((p) => ({ ...p, color: c }))} className={`w-7 h-7 rounded-full ${c} transition ${profile.color === c ? 'scale-110 ring-2 ring-offset-2 ring-indigo-400' : 'opacity-75 hover:opacity-100'}`} />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${textMuted}`}>Display Name</label>
+                    <input type="text" required maxLength={28} placeholder="e.g. Alex Morgan" value={profile.name} onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))} className={`w-full px-4 py-3 rounded-xl border outline-none focus:ring-2 focus:ring-indigo-500 ${darkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} />
+                  </div>
+
+                  <button type="submit" className="w-full py-3.5 rounded-xl font-semibold text-white bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 shadow-lg transition">
+                    Enter Rooms
+                  </button>
+                </form>
+              </div>
+            </div>
+          );
+        }
+
+        // Main App
+        return (
+          <div className={`h-[100dvh] w-full flex overflow-hidden ${bgMain}`}>
+            {toast && (
+              <div className="fixed top-4 right-4 z-[80] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 text-white border border-slate-700 shadow-2xl text-sm">
+                <Icons.Check className="w-4 h-4 text-emerald-400" />
+                <span>{toast}</span>
+              </div>
+            )}
+
+            {sidebarOpen && <div className="fixed inset-0 bg-black/60 z-30 md:hidden backdrop-blur-sm" onClick={() => setSidebarOpen(false)} />}
+
+            {/* Sidebar */}
+            <aside className={`fixed md:static inset-y-0 left-0 z-40 w-72 shrink-0 flex flex-col border-r transition-transform duration-300 ${bgPanel} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}>
+              <div className={`h-14 sm:h-16 px-4 flex items-center justify-between border-b ${borderSubtle}`}>
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center text-white">
+                    <Icons.MessageSquare className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h1 className="font-bold text-base leading-tight">PulseRoom</h1>
+                    <p className={`text-[11px] ${textMuted}`}>Live Comms Hub</p>
+                  </div>
+                </div>
+                <button onClick={() => setSidebarOpen(false)} className="md:hidden p-1.5 rounded-lg hover:bg-slate-800/50">
+                  <Icons.X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-5">
+                <div>
+                  <div className="flex items-center justify-between px-2 mb-2">
+                    <span className={`text-[11px] font-bold uppercase tracking-wider ${textMuted}`}>Rooms</span>
+                    <button onClick={() => setShowRoomModal(true)} className="flex items-center gap-1 text-xs font-medium text-indigo-400 hover:text-indigo-300">
+                      <Icons.Plus className="w-3.5 h-3.5" /> New / Join
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    {rooms.map((room) => {
+                      const active = room.id === activeRoomId;
+                      return (
+                        <button key={room.id} onClick={() => { setActiveRoomId(room.id); setSidebarOpen(false); }} className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left transition ${active ? 'bg-indigo-600 text-white shadow-md' : darkMode ? 'hover:bg-slate-800 text-slate-300' : 'hover:bg-slate-100 text-slate-700'}`}>
+                          <Icons.Hash className={`w-4 h-4 shrink-0 ${active ? 'text-indigo-200' : textMuted}`} />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold truncate">{room.name}</p>
+                            <p className={`text-[11px] truncate ${active ? 'text-indigo-100' : textMuted}`}>{room.description}</p>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between px-2 mb-2">
+                    <span className={`text-[11px] font-bold uppercase tracking-wider flex items-center gap-1.5 ${textMuted}`}>
+                      <Icons.Users className="w-3.5 h-3.5" /> Online (1)
+                    </span>
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  </div>
+                  <div className={`flex items-center gap-2.5 p-2 rounded-xl ${bgSubtle}`}>
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white ${profile.color}`}>{getInitials(profile.name)}</div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{profile.name} <span className={`text-xs ${textMuted}`}>(You)</span></p>
+                      <p className="text-[10px] text-emerald-400">Active now</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className={`p-3 border-t flex items-center justify-between gap-2 ${borderSubtle}`}>
+                <button onClick={() => setDarkMode(!darkMode)} className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl text-xs font-medium ${bgSubtle}`}>
+                  {darkMode ? <Icons.Sun className="w-4 h-4 text-amber-400" /> : <Icons.Moon className="w-4 h-4 text-indigo-500" />}
+                  {darkMode ? 'Light' : 'Dark'}
+                </button>
+                <button onClick={() => setProfile((p) => ({ ...p, joined: false }))} className={`p-2 rounded-xl ${bgSubtle} hover:text-rose-400`} title="Switch profile">
+                  <Icons.LogOut className="w-4 h-4" />
+                </button>
+              </div>
+            </aside>
+
+            {/* Main Chat Area */}
+            <main className="flex-1 flex flex-col min-w-0 relative">
+              <header className={`h-14 sm:h-16 px-3 sm:px-4 flex items-center justify-between border-b shrink-0 ${bgPanel}`}>
+                <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+                  <button onClick={() => setSidebarOpen(true)} className="md:hidden p-2 rounded-xl hover:bg-slate-800/40 shrink-0">
+                    <Icons.Menu className="w-5 h-5" />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 sm:gap-2">
+                      <Icons.Hash className="w-4 h-4 text-indigo-400 shrink-0" />
+                      <h2 className="font-bold text-sm sm:text-lg truncate">{activeRoom.name}</h2>
+                      <button onClick={() => { navigator.clipboard?.writeText(activeRoomId); showToast('Room ID copied!'); }} className={`hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-mono ${bgSubtle} ${textMuted} hover:text-indigo-400`}>
+                        {activeRoomId} <Icons.Copy className="w-3 h-3" />
+                      </button>
+                      <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium border bg-emerald-500/10 text-emerald-400 border-emerald-500/25">
+                        <Icons.Cloud className="w-3 h-3" /> Saved Locally
+                      </span>
+                    </div>
+                    <p className={`text-xs truncate ${textMuted}`}>{activeRoom.description}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                  <button onClick={() => setShowSearch((s) => !s)} className={`p-2 rounded-xl ${showSearch ? 'bg-indigo-600 text-white' : bgSubtle + ' hover:text-indigo-400'}`} title="Search messages">
+                    <Icons.Search className="w-4 h-4" />
+                  </button>
+                  <button onClick={startVoiceCall} disabled={callState !== 'idle'} className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${callState === 'voice' ? 'bg-emerald-600 text-white border-emerald-500' : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500 hover:text-white border-emerald-500/30 disabled:opacity-50'}`}>
+                    <Icons.Phone className="w-4 h-4" /> <span className="hidden sm:inline">Voice</span>
+                  </button>
+                  <button onClick={startVideoCall} disabled={callState !== 'idle'} className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition ${callState === 'video' ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500 hover:text-white border-indigo-500/30 disabled:opacity-50'}`}>
+                    <Icons.Video className="w-4 h-4" /> <span className="hidden sm:inline">Video</span>
+                  </button>
+                </div>
+              </header>
+
+              {showSearch && (
+                <div className={`px-4 py-2.5 border-b flex items-center gap-2 ${bgPanel} ${borderSubtle}`}>
+                  <Icons.Search className={`w-4 h-4 shrink-0 ${textMuted}`} />
+                  <input type="text" autoFocus placeholder="Search saved messages, names, or files..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="flex-1 bg-transparent text-sm outline-none" />
+                  {searchQuery && <span className={`text-xs ${textMuted}`}>{displayedMessages.length} found</span>}
+                  <button onClick={() => { setSearchQuery(''); setShowSearch(false); }} className="p-1 rounded-lg hover:bg-slate-800/40"><Icons.X className="w-4 h-4" /></button>
+                </div>
+              )}
+
+              {/* Messages Feed */}
+              <div className="flex-1 overflow-y-auto px-4 py-5 space-y-4">
+                {displayedMessages.length === 0 && (
+                  <div className="h-full flex flex-col items-center justify-center text-center py-12 opacity-80">
+                    <div className={`w-16 h-16 rounded-2xl flex items-center justify-center mb-4 ${bgSubtle}`}>
+                      <Icons.MessageSquare className="w-8 h-8 text-indigo-400" />
+                    </div>
+                    <h3 className="text-lg font-bold">{searchQuery ? 'No matching messages' : `Welcome to #${activeRoom.name}`}</h3>
+                    <p className={`text-sm max-w-xs mt-1 ${textMuted}`}>
+                      {searchQuery ? 'Try another keyword.' : 'All messages and images are saved automatically in your browser. Start chatting or launch a call above.'}
+                    </p>
+                  </div>
+                )}
+
+                {displayedMessages.map((msg) => {
+                  if (msg.type === 'system') {
+                    return (
+                      <div key={msg.id} className="flex justify-center my-2">
+                        <div className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium border ${bgSubtle} ${borderSubtle} ${textMuted}`}>
+                          <Icons.Radio className="w-3.5 h-3.5 text-emerald-400" />
+                          <span>{msg.text}</span>
+                          <span className="opacity-60">• {formatTime(msg.createdAt)}</span>
+                        </div>
+                      </div>
+                    );
+                  }
+                  const videoSrc = msg.mediaLocalKey ? localMediaCache[msg.mediaLocalKey] : null;
+                  return (
+                    <div key={msg.id} className="flex items-end gap-2.5 justify-end">
+                      <div className="max-w-[78%] sm:max-w-[65%] flex flex-col items-end">
+                        <span className={`text-[11px] mb-1 px-1 ${textMuted}`}>{formatTime(msg.createdAt)}</span>
+                        <div className="rounded-2xl rounded-br-sm px-4 py-2.5 shadow-sm bg-indigo-600 text-white">
+                          {msg.mediaType === 'image' && msg.mediaUrl && (
+                            <button onClick={() => setLightboxImage({ url: msg.mediaUrl, name: msg.mediaName })} className="block mb-2 overflow-hidden rounded-xl border border-white/10">
+                              <img src={msg.mediaUrl} alt={msg.mediaName || 'Shared image'} className="max-h-72 w-auto object-cover rounded-xl" />
+                            </button>
+                          )}
+                          {msg.mediaType === 'video' && (
+                            <div className="mb-2">
+                              {videoSrc ? (
+                                <video src={videoSrc} controls className="max-h-72 w-full rounded-xl bg-black" />
+                              ) : (
+                                <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs bg-indigo-700/70">
+                                  <Icons.Film className="w-4 h-4 shrink-0" />
+                                  <span className="truncate">{msg.mediaName || 'Video clip'} (previous session)</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {msg.text && <p className="text-sm whitespace-pre-wrap break-words">{msg.text}</p>}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <div ref={messagesEndRef} />
+              </div>
+
+              {/* Composer */}
+              <div className={`border-t p-3 sm:p-4 shrink-0 relative ${bgPanel}`}>
+                {showEmojiPicker && (
+                  <div className={`absolute bottom-20 left-4 z-20 p-3 rounded-2xl border shadow-2xl grid grid-cols-8 gap-1.5 ${bgPanel}`}>
+                    {QUICK_EMOJIS.map((em) => (
+                      <button key={em} type="button" onClick={() => setTextInput((p) => p + em)} className="w-8 h-8 rounded-lg hover:bg-indigo-500/20 flex items-center justify-center text-lg">{em}</button>
+                    ))}
+                  </div>
+                )}
+
+                {attachment && (
+                  <div className={`mb-3 p-2.5 rounded-xl border flex items-center gap-3 ${bgSubtle} ${borderSubtle}`}>
+                    {attachment.type === 'image' ? (
+                      <img src={attachment.previewUrl} alt="preview" className="w-14 h-14 object-cover rounded-lg" />
+                    ) : (
+                      <div className="w-14 h-14 rounded-lg bg-black/60 flex items-center justify-center text-indigo-400"><Icons.Film className="w-6 h-6" /></div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium truncate">{attachment.name}</p>
+                      <p className={`text-xs ${textMuted}`}>{attachment.type.toUpperCase()} • {(attachment.size / 1024).toFixed(0)} KB</p>
+                    </div>
+                    <button onClick={() => setAttachment(null)} className="p-2 rounded-lg hover:bg-rose-500/20 text-rose-400"><Icons.X className="w-4 h-4" /></button>
+                  </div>
+                )}
+
+                <form onSubmit={handleSendMessage} className="flex items-center gap-2">
+                  <input ref={imageInputRef} type="file" accept="image/*" className="hidden" onChange={(e) => handleFileSelect(e, 'image')} />
+                  <input ref={videoInputRef} type="file" accept="video/*" className="hidden" onChange={(e) => handleFileSelect(e, 'video')} />
+                  <button type="button" onClick={() => imageInputRef.current?.click()} className={`p-2.5 rounded-xl ${bgSubtle} hover:text-indigo-400`} title="Attach Image"><Icons.Image className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => videoInputRef.current?.click()} className={`p-2.5 rounded-xl ${bgSubtle} hover:text-emerald-400`} title="Attach Video"><Icons.Film className="w-5 h-5" /></button>
+                  <button type="button" onClick={() => setShowEmojiPicker((s) => !s)} className={`p-2.5 rounded-xl ${bgSubtle} hover:text-amber-400`} title="Emoji Picker"><Icons.Smile className="w-5 h-5" /></button>
+                  <input type="text" placeholder={`Message #${activeRoom.name}...`} value={textInput} onChange={(e) => setTextInput(e.target.value)} className={`flex-1 min-w-0 px-4 py-2.5 rounded-xl border outline-none focus:ring-2 focus:ring-indigo-500 text-sm ${darkMode ? 'bg-slate-950 border-slate-700 text-white' : 'bg-slate-50 border-slate-300 text-slate-900'}`} />
+                  <button type="submit" disabled={!textInput.trim() && !attachment} className="p-2.5 sm:px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white font-semibold flex items-center shadow-md"><Icons.Send className="w-5 h-5" /></button>
+                </form>
+              </div>
+
+              {/* Voice / Video Call Overlay */}
+              {callState !== 'idle' && (
+                <div className={callMinimized ? 'fixed bottom-20 right-3 z-50 w-64 sm:w-72 rounded-2xl border border-slate-700 bg-slate-900/95 backdrop-blur-xl shadow-2xl p-3 text-white' : 'fixed inset-0 h-[100dvh] z-50 bg-slate-950/95 backdrop-blur-md flex flex-col text-white'}>
+                  <div className={`flex items-center justify-between ${callMinimized ? 'mb-2' : 'p-3 sm:p-5 border-b border-slate-800'}`}>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                      <div className="min-w-0">
+                        <h3 className={`font-bold truncate ${callMinimized ? 'text-xs' : 'text-lg'}`}>{callState === 'video' ? 'Video Call' : 'Voice Call'} • #{activeRoom.name}</h3>
+                        <p className="text-xs text-slate-400 font-mono">{formatDuration(callSeconds)}</p>
+                      </div>
+                    </div>
+                    <button onClick={() => setCallMinimized(!callMinimized)} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700">
+                      {callMinimized ? <Icons.Maximize2 className="w-4 h-4" /> : <Icons.Minimize2 className="w-4 h-4" />}
+                    </button>
+                  </div>
+
+                  {!callMinimized && mediaError && (
+                    <div className="mx-4 mt-3 px-4 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2">
+                      <Icons.AlertCircle className="w-4 h-4 shrink-0" /> <span>{mediaError}</span>
+                    </div>
+                  )}
+
+                  {!callMinimized && (
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 flex items-center justify-center">
+                      {callState === 'voice' ? (
+                        <div className="flex flex-wrap items-center justify-center gap-8">
+                          <div className="flex flex-col items-center gap-3">
+                            <div className="relative">
+                              {!micMuted && <span className="absolute -inset-2.5 rounded-full border-2 border-emerald-400 animate-ping opacity-40" />}
+                              <div className={`w-24 h-24 sm:w-28 sm:h-28 rounded-full flex items-center justify-center text-3xl font-bold shadow-2xl ${profile.color} ${!micMuted ? 'ring-4 ring-emerald-400' : 'ring-4 ring-slate-800'}`}>{getInitials(profile.name)}</div>
+                            </div>
+                            <div className="text-center">
+                              <p className="font-semibold text-sm">{profile.name} (You)</p>
+                              <p className={`text-xs ${micMuted ? 'text-rose-400' : 'text-emerald-400'}`}>{micMuted ? 'Muted' : 'Speaking'}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="w-full max-w-4xl grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {screenSharing && screenStream && (
+                            <div className="sm:col-span-2 relative rounded-2xl overflow-hidden bg-slate-900 border border-indigo-500 aspect-video shadow-2xl">
+                              <video ref={screenVideoRef} autoPlay playsInline className="w-full h-full object-contain bg-black" />
+                            </div>
+                          )}
+                          <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 aspect-video flex items-center justify-center shadow-xl">
+                            {localStream && !cameraOff ? (
+                              <video ref={localVideoRef} autoPlay muted playsInline className="w-full h-full object-cover" />
+                            ) : (
+                              <div className="flex flex-col items-center gap-2">
+                                <div className={`w-20 h-20 rounded-full flex items-center justify-center text-2xl font-bold ${profile.color}`}>{getInitials(profile.name)}</div>
+                                <span className="text-xs text-slate-400">{cameraOff ? 'Camera Off' : 'Simulated Video Feed'}</span>
+                              </div>
+                            )}
+                            <div className="absolute bottom-3 left-3 px-3 py-1 rounded-lg bg-black/60 text-xs">{profile.name} (You)</div>
+                          </div>
+                          <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 aspect-video flex items-center justify-center shadow-xl">
+                            <div className="flex flex-col items-center gap-2">
+                              <div className="w-20 h-20 rounded-full flex items-center justify-center text-2xl font-bold bg-emerald-500">RS</div>
+                              <span className="text-xs text-slate-400">Waiting for others...</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  <div className={`flex flex-wrap items-center justify-center gap-2.5 ${callMinimized ? '' : 'p-4 pb-6 border-t border-slate-800 bg-slate-900/60'}`}>
+                    <button onClick={toggleMic} className={`p-3 rounded-full ${micMuted ? 'bg-rose-500' : 'bg-slate-800 hover:bg-slate-700'}`}>
+                      {micMuted ? <Icons.MicOff className="w-5 h-5" /> : <Icons.Mic className="w-5 h-5" />}
+                    </button>
+                    {callState === 'voice' ? (
+                      <button onClick={() => setSpeakerMuted(!speakerMuted)} className={`p-3 rounded-full ${speakerMuted ? 'bg-amber-500' : 'bg-slate-800 hover:bg-slate-700'}`}>
+                        {speakerMuted ? <Icons.VolumeX className="w-5 h-5" /> : <Icons.Volume2 className="w-5 h-5" />}
+                      </button>
+                    ) : (
+                      <>
+                        <button onClick={toggleCamera} className={`p-3 rounded-full ${cameraOff ? 'bg-rose-500' : 'bg-slate-800 hover:bg-slate-700'}`}>
+                          {cameraOff ? <Icons.VideoOff className="w-5 h-5" /> : <Icons.Video className="w-5 h-5" />}
+                        </button>
+                        {!callMinimized && (
+                          <button onClick={toggleScreenShare} className={`p-3 rounded-full ${screenSharing ? 'bg-indigo-600' : 'bg-slate-800 hover:bg-slate-700'}`}>
+                            <Icons.Monitor className="w-5 h-5" />
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button onClick={endCall} className="p-3 px-4 rounded-full bg-rose-600 hover:bg-rose-500 flex items-center gap-2 font-semibold text-sm">
+                      <Icons.PhoneOff className="w-5 h-5" /> {!callMinimized && <span>End Call</span>}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </main>
+
+            {/* Create / Join Room Modal */}
+            {showRoomModal && (
+              <div className="fixed inset-0 z-[70] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className={`w-full max-w-md rounded-2xl border p-6 shadow-2xl ${bgPanel}`}>
+                  <div className="flex items-center justify-between mb-5">
+                    <h3 className="text-lg font-bold">Create or Join Room</h3>
+                    <button onClick={() => setShowRoomModal(false)} className="p-1.5 rounded-lg hover:bg-slate-800/50"><Icons.X className="w-5 h-5" /></button>
+                  </div>
+                  <form onSubmit={handleCreateRoom} className="space-y-3 mb-6">
+                    <p className={`text-xs font-bold uppercase tracking-wider ${textMuted}`}>Create New Room</p>
+                    <input type="text" placeholder="Room name" value={newRoomName} onChange={(e) => setNewRoomName(e.target.value)} className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-indigo-500 ${darkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
+                    <input type="text" placeholder="Description (optional)" value={newRoomDesc} onChange={(e) => setNewRoomDesc(e.target.value)} className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-indigo-500 ${darkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
+                    <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Create & Enter Room</button>
+                  </form>
+                  <div className={`border-t pt-5 ${borderSubtle}`}>
+                    <form onSubmit={handleJoinByCode} className="flex gap-2">
+                      <input type="text" placeholder="Room ID (e.g. general-lounge)" value={joinRoomCode} onChange={(e) => setJoinRoomCode(e.target.value)} className={`flex-1 px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:ring-2 focus:ring-emerald-500 ${darkMode ? 'bg-slate-950 border-slate-700' : 'bg-slate-50 border-slate-300'}`} />
+                      <button type="submit" className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold">Join</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Image Lightbox */}
+            {lightboxImage && (
+              <div className="fixed inset-0 z-[90] bg-black/90 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setLightboxImage(null)}>
+                <button onClick={() => setLightboxImage(null)} className="absolute top-4 right-4 p-2.5 rounded-full bg-slate-800 text-white"><Icons.X className="w-5 h-5" /></button>
+                <div className="max-w-4xl max-h-[85vh] flex flex-col items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                  <img src={lightboxImage.url} alt={lightboxImage.name} className="max-h-[80vh] w-auto rounded-xl shadow-2xl" />
+                  {lightboxImage.name && <p className="text-xs text-slate-300">{lightboxImage.name}</p>}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      }
+
+      ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+    </script>
+  </body>
+</html>
