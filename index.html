@@ -231,18 +231,32 @@
               setCloudStatus('local');
               return;
             }
+            let cancelled = false;
             setCloudStatus('connecting');
             const app = window.firebase.apps.length
               ? window.firebase.app()
               : window.firebase.initializeApp(cfg);
             const db = window.firebase.firestore(app);
             const auth = window.firebase.auth(app);
-            auth.signInAnonymously().catch((err) => {
-              console.warn('Anon auth warning:', err);
-            });
-            setDbRef(db);
-            setCloudErrorMsg('');
-            setCloudStatus('live');
+            auth
+              .signInAnonymously()
+              .then(() => {
+                if (!cancelled) {
+                  setDbRef(db);
+                  setCloudErrorMsg('');
+                  setCloudStatus('live');
+                }
+              })
+              .catch((err) => {
+                console.warn('Anon auth warning:', err);
+                if (!cancelled) {
+                  setCloudErrorMsg('Enable Anonymous Auth & Firestore test rules in Firebase.');
+                  setCloudStatus('error');
+                }
+              });
+            return () => {
+              cancelled = true;
+            };
           } catch (e) {
             console.warn('Cloud config parse error:', e);
             setCloudErrorMsg('Invalid Firebase config format. Paste the {...} object.');
@@ -338,21 +352,29 @@
         }, [screenStream, screenSharing, callMinimized]);
 
         const saveMessage = (msg) => {
+          const senderId =
+            window.firebase?.apps?.length && window.firebase.auth().currentUser
+              ? window.firebase.auth().currentUser.uid
+              : localStorage.getItem('pulseroom_uid') || 'local-user';
+          const enriched = { ...msg, senderId };
           setMessages((prev) => {
-            const updated = [...prev, msg];
+            const updated = [...prev, enriched];
             try { localStorage.setItem(`pulseroom_msgs_${activeRoomId}`, JSON.stringify(updated)); } catch (e) {}
             return updated;
           });
-          channelRef.current?.postMessage({ type: 'NEW_MESSAGE', payload: msg });
+          channelRef.current?.postMessage({ type: 'NEW_MESSAGE', payload: enriched });
           if (dbRef) {
-            const { id, ...cleanMsg } = msg;
+            const { id, ...cleanMsg } = enriched;
             dbRef
               .collection('pulseroom_rooms')
               .doc(activeRoomId)
               .collection('messages')
               .doc(id)
               .set(cleanMsg)
-              .catch((e) => console.warn('Cloud save error:', e));
+              .catch((e) => {
+                console.warn('Cloud save error:', e);
+                setCloudStatus('error');
+              });
           }
         };
 
@@ -764,11 +786,24 @@
                     );
                   }
                   const videoSrc = msg.mediaLocalKey ? localMediaCache[msg.mediaLocalKey] : null;
+                  const currentUid =
+                    window.firebase?.apps?.length && window.firebase.auth().currentUser
+                      ? window.firebase.auth().currentUser.uid
+                      : localStorage.getItem('pulseroom_uid');
+                  const isMe = msg.senderId ? msg.senderId === currentUid : Boolean(msg.isMe);
                   return (
-                    <div key={msg.id} className="flex items-end gap-2.5 justify-end">
-                      <div className="max-w-[78%] sm:max-w-[65%] flex flex-col items-end">
-                        <span className={`text-[11px] mb-1 px-1 ${textMuted}`}>{formatTime(msg.createdAt)}</span>
-                        <div className="rounded-2xl rounded-br-sm px-4 py-2.5 shadow-sm bg-indigo-600 text-white">
+                    <div key={msg.id} className={`flex items-end gap-2.5 ${isMe ? 'justify-end' : 'justify-start'}`}>
+                      {!isMe && (
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 ${msg.senderColor || 'bg-indigo-500'}`}>
+                          {getInitials(msg.senderName)}
+                        </div>
+                      )}
+                      <div className={`max-w-[78%] sm:max-w-[65%] flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                        <span className={`text-[11px] mb-1 px-1 ${textMuted}`}>
+                          {!isMe && msg.senderName ? `${msg.senderName} • ` : ''}
+                          {formatTime(msg.createdAt)}
+                        </span>
+                        <div className={`rounded-2xl px-4 py-2.5 shadow-sm ${isMe ? 'rounded-br-sm bg-indigo-600 text-white' : darkMode ? 'rounded-bl-sm bg-slate-800 text-slate-100' : 'rounded-bl-sm bg-white text-slate-900 border border-slate-200'}`}>
                           {msg.mediaType === 'image' && msg.mediaUrl && (
                             <button onClick={() => setLightboxImage({ url: msg.mediaUrl, name: msg.mediaName })} className="block mb-2 overflow-hidden rounded-xl border border-white/10">
                               <img src={msg.mediaUrl} alt={msg.mediaName || 'Shared image'} className="max-h-72 w-auto object-cover rounded-xl" />
@@ -779,7 +814,7 @@
                               {videoSrc ? (
                                 <video src={videoSrc} controls className="max-h-72 w-full rounded-xl bg-black" />
                               ) : (
-                                <div className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs bg-indigo-700/70">
+                                <div className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs ${isMe ? 'bg-indigo-700/70' : bgSubtle}`}>
                                   <Icons.Film className="w-4 h-4 shrink-0" />
                                   <span className="truncate">{msg.mediaName || 'Video clip'} (previous session)</span>
                                 </div>
